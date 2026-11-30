@@ -1,0 +1,242 @@
+/* ============================================================
+   net.js - conexao direta entre os dois navegadores (WebRTC)
+   Nada passa por servidor nosso: o servidor de sinalizacao so
+   apresenta um navegador ao outro. Depois disso e ponto a ponto.
+   ============================================================ */
+(function (global) {
+  'use strict';
+
+  /* ---------- barramento de eventos simples ---------- */
+  var ouvintes = {};
+  var bus = {
+    on: function (nome, fn) {
+      (ouvintes[nome] = ouvintes[nome] || []).push(fn);
+    },
+    emit: function (nome, dado) {
+      (ouvintes[nome] || []).forEach(function (fn) {
+        try { fn(dado); } catch (e) { console.error('[bus]', nome, e); }
+      });
+    }
+  };
+
+  var net = {
+    eu: { nome: 'alguem', cor: '#ff6fae', lado: null },
+    par: null,          // { nome, cor } quando o outro chega
+    conectado: false,
+    sala: '',
+    peer: null,
+    conn: null,
+    idOutro: null,
+    streamLocal: null,
+    chamadaSaindo: null,
+    chamadaEntrando: null,
+    modoMidia: null     // 'tela' | 'cam' | 'mic' | null
+  };
+
+  function limpaCodigo(txt) {
+    return String(txt || '')
+      .toLowerCase()
+      .normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9_-]/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 24);
+  }
+
+  /* ---------- entrar na sala ---------- */
+  net.entrar = function (opcoes) {
+    net.eu.nome = (opcoes.nome || 'alguem').slice(0, 18);
+    net.eu.cor = opcoes.cor || '#ff6fae';
+    net.sala = limpaCodigo(opcoes.sala);
+    net.servidor = (opcoes.servidor || '').trim();
+
+    if (!net.sala) return Promise.reject(new Error('codigo de sala invalido'));
+    if (typeof global.Peer !== 'function') {
+      return Promise.reject(new Error('a biblioteca PeerJS nao carregou (sem internet?)'));
+    }
+
+    // Quem chega primeiro fica com o lado "a"; o segundo vira "b" e liga para o "a".
+    return tentarLado('a').catch(function (erro) {
+      if (erro && erro.type === 'unavailable-id') return tentarLado('b');
+      throw erro;
+    });
+  };
+
+  function opcoesPeer() {
+    var o = { debug: 1 };
+    if (net.servidor) {
+      var limpo = net.servidor.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+      var partes = limpo.split(':');
+      o.host = partes[0];
+      o.port = partes[1] ? Number(partes[1]) : 443;
+      o.secure = o.port === 443;
+      o.path = '/';
+    }
+    return o;
+  }
+
+  function tentarLado(lado) {
+    return new Promise(function (resolve, reject) {
+      var meuId = 'ne-' + net.sala + '-' + lado;
+      var peer = new global.Peer(meuId, opcoesPeer());
+      var resolvido = false;
+
+      peer.on('open', function () {
+        resolvido = true;
+        net.peer = peer;
+        net.eu.lado = lado;
+        net.idOutro = 'ne-' + net.sala + '-' + (lado === 'a' ? 'b' : 'a');
+        bus.emit('net:pronto', { lado: lado });
+
+        peer.on('connection', function (c) { usarConexao(c); });
+        peer.on('call', function (ch) { receberChamada(ch); });
+        peer.on('disconnected', function () {
+          bus.emit('net:aviso', 'reconectando ao servidor de sinalizacao…');
+          try { peer.reconnect(); } catch (e) {}
+        });
+        peer.on('error', function (e) {
+          if (e && e.type === 'peer-unavailable') return; // o outro ainda nao chegou
+          bus.emit('net:aviso', 'erro: ' + (e && e.type ? e.type : e));
+        });
+
+        // o lado "b" chama o "a"; o "a" tambem tenta, para o caso de o outro
+        // ja estar la quando entrarmos
+        chamarOutro();
+        setInterval(function () { if (!net.conectado) chamarOutro(); }, 4000);
+        resolve(lado);
+      });
+
+      peer.on('error', function (e) {
+        if (!resolvido) { try { peer.destroy(); } catch (x) {} reject(e); }
+      });
+    });
+  }
+
+  function chamarOutro() {
+    if (!net.peer || net.conectado || !net.idOutro) return;
+    var c = net.peer.connect(net.idOutro, { reliable: true });
+    usarConexao(c);
+  }
+
+  function usarConexao(c) {
+    if (!c) return;
+    c.on('open', function () {
+      // se ja existe uma conexao viva, fica com a primeira
+      if (net.conn && net.conn.open && net.conn !== c) { try { c.close(); } catch (e) {} return; }
+      net.conn = c;
+      net.conectado = true;
+      bus.emit('net:conectado', {});
+      net.enviar({ t: 'ola', nome: net.eu.nome, cor: net.eu.cor });
+      // se eu ja estava compartilhando algo, reenvia
+      if (net.streamLocal) ligarMidia();
+    });
+    c.on('data', function (dados) {
+      if (!dados || typeof dados !== 'object') return;
+      if (dados.t === 'ola') {
+        net.par = { nome: String(dados.nome || 'alguem').slice(0, 18), cor: dados.cor || '#9b7bff' };
+        bus.emit('net:par', net.par);
+        net.enviar({ t: 'ola2', nome: net.eu.nome, cor: net.eu.cor });
+        return;
+      }
+      if (dados.t === 'ola2') {
+        net.par = { nome: String(dados.nome || 'alguem').slice(0, 18), cor: dados.cor || '#9b7bff' };
+        bus.emit('net:par', net.par);
+        return;
+      }
+      bus.emit('msg:' + dados.t, dados);
+      bus.emit('msg', dados);
+    });
+    c.on('close', function () {
+      if (net.conn === c) {
+        net.conn = null;
+        net.conectado = false;
+        net.par = null;
+        bus.emit('net:desconectado', {});
+      }
+    });
+    c.on('error', function () {});
+  }
+
+  net.enviar = function (obj) {
+    if (net.conn && net.conn.open) {
+      try { net.conn.send(obj); return true; } catch (e) { return false; }
+    }
+    return false;
+  };
+
+  /* ---------- video / audio ---------- */
+  net.compartilhar = function (modo) {
+    var pedido;
+    if (modo === 'tela') {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        return Promise.reject(new Error('este navegador nao transmite tela'));
+      }
+      pedido = navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    } else if (modo === 'cam') {
+      pedido = navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    } else {
+      pedido = navigator.mediaDevices.getUserMedia({ audio: true });
+    }
+
+    return pedido.then(function (stream) {
+      net.pararMidia(true);
+      net.streamLocal = stream;
+      net.modoMidia = modo;
+      stream.getTracks().forEach(function (t) {
+        t.addEventListener('ended', function () { net.pararMidia(); });
+      });
+      bus.emit('midia:local', { stream: stream, modo: modo });
+      ligarMidia();
+      net.enviar({ t: 'midia', modo: modo });
+      return stream;
+    });
+  };
+
+  function ligarMidia() {
+    if (!net.peer || !net.idOutro || !net.streamLocal) return;
+    try { if (net.chamadaSaindo) net.chamadaSaindo.close(); } catch (e) {}
+    var ch = net.peer.call(net.idOutro, net.streamLocal);
+    net.chamadaSaindo = ch;
+    if (ch) {
+      ch.on('stream', function (remoto) { bus.emit('midia:remota', { stream: remoto }); });
+      ch.on('close', function () {});
+      ch.on('error', function () {});
+    }
+  }
+
+  function receberChamada(ch) {
+    try { if (net.chamadaEntrando) net.chamadaEntrando.close(); } catch (e) {}
+    net.chamadaEntrando = ch;
+    ch.answer(net.streamLocal || undefined);
+    ch.on('stream', function (remoto) { bus.emit('midia:remota', { stream: remoto }); });
+    ch.on('close', function () { bus.emit('midia:remota', { stream: null }); });
+    ch.on('error', function () {});
+  }
+
+  net.pararMidia = function (silencioso) {
+    if (net.streamLocal) {
+      net.streamLocal.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+    }
+    net.streamLocal = null;
+    net.modoMidia = null;
+    try { if (net.chamadaSaindo) net.chamadaSaindo.close(); } catch (e) {}
+    net.chamadaSaindo = null;
+    if (!silencioso) {
+      bus.emit('midia:local', { stream: null, modo: null });
+      net.enviar({ t: 'midia', modo: null });
+    }
+  };
+
+  net.sairDaSala = function () {
+    net.pararMidia(true);
+    try { if (net.conn) net.conn.close(); } catch (e) {}
+    try { if (net.peer) net.peer.destroy(); } catch (e) {}
+    net.conn = null; net.peer = null; net.conectado = false; net.par = null;
+  };
+
+  net.limpaCodigo = limpaCodigo;
+
+  global.NE = global.NE || {};
+  global.NE.bus = bus;
+  global.NE.net = net;
+})(window);
