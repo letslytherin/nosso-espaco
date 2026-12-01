@@ -62,10 +62,22 @@
     });
   };
 
+  /* STUN descobre o endereco publico de cada um. Quando a rede dos dois
+     bloqueia a conexao direta, o TURN retransmite os pacotes (que seguem
+     criptografados de ponta a ponta; o relay so repassa). */
   var ICE = {
     iceServers: [
       { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-      { urls: 'stun:global.stun.twilio.com:3478' }
+      { urls: 'stun:global.stun.twilio.com:3478' },
+      {
+        urls: [
+          'turn:openrelay.metered.ca:80',
+          'turn:openrelay.metered.ca:443',
+          'turn:openrelay.metered.ca:443?transport=tcp'
+        ],
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
     ]
   };
 
@@ -152,6 +164,14 @@
       }
       if (dados.t === 'recebi') { net.chegou = true; }
       if (dados.t === 'semimagem' && net.streamLocal) {
+        // nao derruba uma negociacao que ainda esta em andamento
+        var est = net.pcMidia && net.pcMidia.iceConnectionState;
+        var idade = Date.now() - (net.desdeChamada || 0);
+        if (est === 'checking' && idade < 15000) {
+          bus.emit('net:aviso', 'ainda negociando o vídeo com a outra ponta…');
+          return;
+        }
+        if (idade < 8000) return;
         bus.emit('net:aviso', 'a imagem não chegou do outro lado; reenviando…');
         ligarMidia(true);
       }
@@ -230,7 +250,7 @@
       } else {
         bus.emit('net:aviso', 'a outra pessoa continua sem receber a imagem — peça para ela clicar em "Reconectar" na aba Transmissão');
       }
-    }, 7000);
+    }, 15000);
   }
 
   function receberChamada(ch) {
@@ -249,6 +269,8 @@
   function vigiarConexao(ch) {
     var pc = ch && ch.peerConnection;
     if (!pc) return;
+    net.pcMidia = pc;
+    net.desdeChamada = Date.now();
     pc.addEventListener('iceconnectionstatechange', function () {
       if (pc.iceConnectionState === 'failed') {
         bus.emit('net:aviso', 'a rede bloqueou a rota de vídeo entre vocês; tentem outra conexão (ex.: sair do Wi-Fi corporativo) ou usem a aba Cinema');
@@ -284,6 +306,50 @@
     try { if (net.conn) net.conn.close(); } catch (e) {}
     try { if (net.peer) net.peer.destroy(); } catch (e) {}
     net.conn = null; net.peer = null; net.conectado = false; net.par = null;
+  };
+
+  /* relatorio curto do estado da conexao de video, para quando a tela fica preta */
+  var QUEBRA = String.fromCharCode(10);
+  net.diagnostico = function () {
+    var pc = net.pcMidia;
+    var linhas = [];
+    linhas.push('conexão de dados: ' + (net.conn && net.conn.open ? 'aberta' : 'fechada'));
+    linhas.push('lado: ' + net.eu.lado + ' · transmitindo: ' + (net.modoMidia || 'nada'));
+    if (!pc) {
+      linhas.push('sem chamada de vídeo ativa');
+      return Promise.resolve(linhas.join(QUEBRA));
+    }
+    linhas.push('ice: ' + pc.iceConnectionState + ' · conexão: ' + pc.connectionState);
+    var recebidos = 0;
+    try {
+      (pc.getReceivers() || []).forEach(function (r) {
+        if (r.track) recebidos++;
+      });
+    } catch (e) {}
+    linhas.push('faixas recebidas: ' + recebidos);
+
+    if (!pc.getStats) return Promise.resolve(linhas.join(QUEBRA));
+    return pc.getStats().then(function (stats) {
+      var cand = {}, parEscolhido = null, video = null;
+      stats.forEach(function (r) {
+        if (r.type === 'local-candidate' || r.type === 'remote-candidate') cand[r.id] = r;
+        if (r.type === 'candidate-pair' && (r.selected || r.state === 'succeeded')) parEscolhido = r;
+        if (r.type === 'inbound-rtp' && r.kind === 'video') video = r;
+      });
+      if (parEscolhido) {
+        var l = cand[parEscolhido.localCandidateId] || {}, rm = cand[parEscolhido.remoteCandidateId] || {};
+        linhas.push('rota: ' + (l.candidateType || '?') + ' → ' + (rm.candidateType || '?'));
+      } else {
+        linhas.push('rota: nenhuma fechada');
+      }
+      if (video) {
+        linhas.push('vídeo recebido: ' + (video.bytesReceived || 0) + ' bytes · ' +
+                    (video.framesDecoded || 0) + ' quadros');
+      } else {
+        linhas.push('vídeo recebido: nada');
+      }
+      return linhas.join(QUEBRA);
+    }).catch(function () { return linhas.join(QUEBRA); });
   };
 
   net.limpaCodigo = limpaCodigo;

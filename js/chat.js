@@ -37,6 +37,14 @@
     enviar: function (texto) {
       texto = String(texto || '').trim();
       if (!texto) return;
+      // comando local: mostra o estado da conexao de video sem enviar nada
+      if (texto === '/diag' || texto === '/diagnostico') {
+        chat.sistema('— diagnóstico —');
+        NE.net.diagnostico().then(function (txt) {
+          String(txt).split(String.fromCharCode(10)).forEach(function (l) { chat.sistema(l); });
+        });
+        return;
+      }
       bolha('eu', net.eu.nome, texto);
       net.enviar({ t: 'chat', texto: texto });
       bus.emit('chat:meu', { texto: texto });
