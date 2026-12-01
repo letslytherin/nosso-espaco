@@ -62,8 +62,15 @@
     });
   };
 
+  var ICE = {
+    iceServers: [
+      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+      { urls: 'stun:global.stun.twilio.com:3478' }
+    ]
+  };
+
   function opcoesPeer() {
-    var o = { debug: 1 };
+    var o = { debug: 1, config: ICE };
     if (net.servidor) {
       var limpo = net.servidor.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
       var partes = limpo.split(':');
@@ -143,6 +150,7 @@
         bus.emit('net:par', net.par);
         return;
       }
+      if (dados.t === 'recebi') { net.chegou = true; }
       bus.emit('msg:' + dados.t, dados);
       bus.emit('msg', dados);
     });
@@ -192,33 +200,67 @@
     });
   };
 
-  function ligarMidia() {
+  var tentativas = 0, timerTentativa = null;
+
+  function ligarMidia(retentativa) {
     if (!net.peer || !net.idOutro || !net.streamLocal) return;
+    if (!retentativa) tentativas = 0;
+    net.chegou = false;
     try { if (net.chamadaSaindo) net.chamadaSaindo.close(); } catch (e) {}
     var ch = net.peer.call(net.idOutro, net.streamLocal);
     net.chamadaSaindo = ch;
     if (ch) {
       ch.on('stream', function (remoto) { bus.emit('midia:remota', { stream: remoto }); });
       ch.on('close', function () {});
-      ch.on('error', function () {});
+      ch.on('error', function () { bus.emit('net:aviso', 'a transmissão não chegou do outro lado'); });
+      vigiarConexao(ch);
     }
+
+    // se o outro lado nao confirmar que recebeu, tenta de novo algumas vezes
+    clearTimeout(timerTentativa);
+    timerTentativa = setTimeout(function () {
+      if (!net.streamLocal || net.chegou) return;
+      if (tentativas++ < 3) {
+        bus.emit('net:aviso', 'reenviando a transmissão…');
+        ligarMidia(true);
+      } else {
+        bus.emit('net:aviso', 'a outra pessoa não está recebendo a imagem; tentem recarregar a página os dois');
+      }
+    }, 7000);
   }
 
   function receberChamada(ch) {
     try { if (net.chamadaEntrando) net.chamadaEntrando.close(); } catch (e) {}
     net.chamadaEntrando = ch;
     ch.answer(net.streamLocal || undefined);
-    ch.on('stream', function (remoto) { bus.emit('midia:remota', { stream: remoto }); });
+    ch.on('stream', function (remoto) {
+      bus.emit('midia:remota', { stream: remoto });
+      net.enviar({ t: 'recebi' });
+    });
     ch.on('close', function () { bus.emit('midia:remota', { stream: null }); });
-    ch.on('error', function () {});
+    ch.on('error', function () { bus.emit('net:aviso', 'erro ao receber a transmissão'); });
+    vigiarConexao(ch);
+  }
+
+  /* avisa quando a rota de video nao fecha (NAT fechado dos dois lados) */
+  function vigiarConexao(ch) {
+    var pc = ch && ch.peerConnection;
+    if (!pc) return;
+    pc.addEventListener('iceconnectionstatechange', function () {
+      if (pc.iceConnectionState === 'failed') {
+        bus.emit('net:aviso', 'a rede bloqueou a rota de vídeo entre vocês; tentem outra conexão (ex.: sair do Wi-Fi corporativo) ou usem a aba Cinema');
+      }
+    });
   }
 
   net.pararMidia = function (silencioso) {
     if (net.streamLocal) {
       net.streamLocal.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
     }
+    clearTimeout(timerTentativa);
     net.streamLocal = null;
     net.modoMidia = null;
+    net.chegou = false;
     try { if (net.chamadaSaindo) net.chamadaSaindo.close(); } catch (e) {}
     net.chamadaSaindo = null;
     if (!silencioso) {

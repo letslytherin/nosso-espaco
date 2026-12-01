@@ -147,6 +147,26 @@
   /* A tela grande mostra a transmissao da outra pessoa; quando so voce esta
      transmitindo, mostra a sua (sem som, para nao dar eco) para voce ver
      exatamente o que ela esta vendo. */
+  /* O navegador bloqueia video com som antes de a pessoa clicar em algo.
+     Quando isso acontece o video fica parado no primeiro quadro (tela preta),
+     entao pedimos um clique em vez de deixar no escuro. */
+  function tocar(el, aoFalhar) {
+    var p = el.play();
+    if (p && p.catch) p.catch(function () { if (aoFalhar) aoFalhar(); });
+  }
+
+  function pedirClique(ligado) {
+    var b = $('destravar');
+    if (b) b.classList.toggle('hidden', !ligado);
+  }
+
+  function destravarVideos() {
+    pedirClique(false);
+    [$('remoto-grande'), $('remoto')].forEach(function (el) {
+      if (el.srcObject) tocar(el);
+    });
+  }
+
   function atualizarPalco() {
     var grande = $('remoto-grande'), pequeno = $('remoto');
     var noPalco = streamRemoto || streamLocal;
@@ -154,12 +174,17 @@
 
     if (grande.srcObject !== (noPalco || null)) {
       grande.srcObject = noPalco || null;
-      if (noPalco) grande.play().catch(function () {});
+      if (noPalco) tocar(grande, function () { pedirClique(true); });
     }
     grande.muted = ehMinha;
+    if (!noPalco) pedirClique(false);
 
-    pequeno.srcObject = streamRemoto || null;
-    if (streamRemoto) pequeno.play().catch(function () {});
+    if (pequeno.srcObject !== (streamRemoto || null)) {
+      pequeno.srcObject = streamRemoto || null;
+      if (streamRemoto) tocar(pequeno);
+    }
+
+    if (streamRemoto) conferirImagem();
 
     $('transmissao-vazia').classList.toggle('hidden', !!noPalco);
     $('video-vazio').classList.toggle('hidden', !!streamRemoto);
@@ -167,6 +192,26 @@
     $('marquise').textContent = streamRemoto
       ? 'transmissão de ' + ((net.par && net.par.nome) || 'quem está com você')
       : (ehMinha ? 'sua transmissão — é isto que a outra pessoa vê' : '');
+  }
+
+  /* se o video chega sem imagem, e melhor dizer do que deixar no preto */
+  var jaAvisouPreto = false;
+  function conferirImagem() {
+    var v = $('remoto-grande');
+    setTimeout(function () {
+      if (!streamRemoto || jaAvisouPreto) return;
+      var faixas = streamRemoto.getVideoTracks();
+      if (!faixas.length) {
+        jaAvisouPreto = true;
+        NE.chat.sistema('chegou só o áudio — a outra pessoa está transmitindo o microfone');
+        return;
+      }
+      if (v.videoWidth === 0 || v.paused) {
+        jaAvisouPreto = true;
+        pedirClique(true);
+        NE.chat.sistema('a imagem não começou sozinha — clique na tela para liberar');
+      }
+    }, 3500);
   }
 
   /* luz ambiente: o proprio video desenhado bem pequeno e borrado atras da tela */
@@ -202,6 +247,12 @@
         });
       });
       g.parar.addEventListener('click', function () { net.pararMidia(); });
+    });
+
+    var bt = $('destravar');
+    if (bt) bt.addEventListener('click', destravarVideos);
+    $('tela-cinema').addEventListener('click', function () {
+      if (!$('destravar').classList.contains('hidden')) destravarVideos();
     });
 
     $('btn-cheia').addEventListener('click', function () {
