@@ -98,14 +98,20 @@
     NE.chat.sistema('mande o link desta página para a outra pessoa — o código já vai nele');
 
     bus.on('net:conectado', function () { pill('online', 'conectados'); });
+    var parAnunciado = null;
     bus.on('net:par', function (p) {
       pill('online', p.nome);
-      NE.chat.sistema(p.nome + ' entrou na sala');
+      if (parAnunciado !== p.nome) {
+        parAnunciado = p.nome;
+        NE.chat.sistema(p.nome + ' entrou na sala');
+      }
     });
     bus.on('net:desconectado', function () {
       pill('esperando', 'aguardando');
+      parAnunciado = null;
       NE.chat.sistema('a outra pessoa saiu — a página tenta reconectar sozinha');
-      mostrarRemoto(null);
+      streamRemoto = null;
+      atualizarPalco();
     });
     bus.on('net:aviso', function (txt) { NE.chat.sistema(txt); });
 
@@ -136,15 +142,31 @@
   }
 
   /* ---------------- transmissao ---------------- */
-  function mostrarRemoto(stream) {
+  var streamRemoto = null, streamLocal = null, modoLocal = null;
+
+  /* A tela grande mostra a transmissao da outra pessoa; quando so voce esta
+     transmitindo, mostra a sua (sem som, para nao dar eco) para voce ver
+     exatamente o que ela esta vendo. */
+  function atualizarPalco() {
     var grande = $('remoto-grande'), pequeno = $('remoto');
-    grande.srcObject = stream || null;
-    pequeno.srcObject = stream || null;
-    if (stream) { grande.play().catch(function () {}); pequeno.play().catch(function () {}); }
-    $('transmissao-vazia').classList.toggle('hidden', !!stream);
-    $('video-vazio').classList.toggle('hidden', !!stream);
-    $('rotulo-remoto').textContent = stream ? ((net.par && net.par.nome) || 'transmitindo') : 'aguardando';
-    $('marquise').textContent = stream ? 'transmissão de ' + ((net.par && net.par.nome) || 'quem está com você') : '';
+    var noPalco = streamRemoto || streamLocal;
+    var ehMinha = !streamRemoto && !!streamLocal;
+
+    if (grande.srcObject !== (noPalco || null)) {
+      grande.srcObject = noPalco || null;
+      if (noPalco) grande.play().catch(function () {});
+    }
+    grande.muted = ehMinha;
+
+    pequeno.srcObject = streamRemoto || null;
+    if (streamRemoto) pequeno.play().catch(function () {});
+
+    $('transmissao-vazia').classList.toggle('hidden', !!noPalco);
+    $('video-vazio').classList.toggle('hidden', !!streamRemoto);
+    $('rotulo-remoto').textContent = streamRemoto ? ((net.par && net.par.nome) || 'transmitindo') : 'aguardando';
+    $('marquise').textContent = streamRemoto
+      ? 'transmissão de ' + ((net.par && net.par.nome) || 'quem está com você')
+      : (ehMinha ? 'sua transmissão — é isto que a outra pessoa vê' : '');
   }
 
   /* luz ambiente: o proprio video desenhado bem pequeno e borrado atras da tela */
@@ -190,12 +212,19 @@
 
     bus.on('midia:local', function (d) {
       vLocal.srcObject = d.stream || null;
+      streamLocal = d.stream || null;
+      modoLocal = d.modo || null;
       marcar(d.modo);
-      if (d.modo) NE.chat.sistema('você está transmitindo ' + nomeModo(d.modo));
+      atualizarPalco();
+      if (d.modo) {
+        NE.chat.sistema('você está transmitindo ' + nomeModo(d.modo));
+        if (d.modo !== 'mic') irPara('transmissao');
+      }
     });
 
     bus.on('midia:remota', function (d) {
-      mostrarRemoto(d.stream || null);
+      streamRemoto = d.stream || null;
+      atualizarPalco();
       if (d.stream) irPara('transmissao');
     });
 
@@ -203,7 +232,8 @@
       if (d.modo) {
         NE.chat.sistema(((net.par && net.par.nome) || 'a outra pessoa') + ' está transmitindo ' + nomeModo(d.modo));
       } else {
-        mostrarRemoto(null);
+        streamRemoto = null;
+        atualizarPalco();
       }
     });
 
