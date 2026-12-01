@@ -3,39 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nosso Espaço</title>
-<meta name="description" content="Um cantinho online só para duas pessoas: assistir, ouvir, jogar e conversar juntos.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>💞</text></svg>">
-<link rel="stylesheet" href="css/style.css">
+<title>web·date</title>
+<meta name="description" content="Uma sala online para duas pessoas assistirem, ouvirem música, jogarem e conversarem à distância.">
+<meta name="theme-color" content="#0d0e11">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='13' cy='16' r='7' fill='none' stroke='%23e0785a' stroke-width='2'/><circle cx='19' cy='16' r='7' fill='none' stroke='%238b919b' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="css/style.css?v=1796160410">
 </head>
 <body>
 
 <!-- ======================= ENTRADA ======================= -->
 <div id="gate" class="gate">
   <div class="gate-card">
-    <div class="gate-emoji">💞</div>
-    <h1>Nosso Espaço</h1>
-    <p class="muted">Um cantinho online só para vocês dois.</p>
+    <div class="marca"><span class="marca-nome">web<em>·</em>date</span></div>
+    <p class="sub">Uma sala para duas pessoas assistirem, ouvirem e jogarem ao mesmo tempo, cada uma de onde está.</p>
 
-    <label for="nome">Seu nome</label>
-    <input id="nome" type="text" maxlength="18" placeholder="ex.: Lelê" autocomplete="nickname">
-
-    <label for="sala">Código da sala <span class="hint">(combinem o mesmo código)</span></label>
-    <div class="row">
-      <input id="sala" type="text" maxlength="24" placeholder="ex.: lua-e-sol-72" spellcheck="false">
-      <button id="dado" class="ghost" type="button" title="Sortear um código">🎲</button>
+    <div class="campo">
+      <label class="rotulo-campo" for="nome">Seu nome</label>
+      <input id="nome" type="text" maxlength="18" placeholder="como te chamam" autocomplete="nickname">
     </div>
 
-    <label for="cor">Sua cor</label>
-    <div id="cores" class="cores"></div>
+    <div class="campo">
+      <label class="rotulo-campo" for="sala">Código da sala</label>
+      <div class="row">
+        <input id="sala" type="text" maxlength="24" placeholder="combinem o mesmo código" spellcheck="false">
+        <button id="dado" class="btn-icone" type="button" title="Sortear um código">sortear</button>
+      </div>
+    </div>
 
-    <button id="entrar" class="primary">Entrar na sala</button>
+    <div class="campo">
+      <label class="rotulo-campo">Sua cor</label>
+      <div id="cores" class="cores"></div>
+    </div>
+
+    <button id="entrar" class="btn-ac">Entrar na sala</button>
     <p id="gate-status" class="status"></p>
+
     <details class="avancado">
-      <summary>Avançado</summary>
-      <label for="peerhost">Servidor de sinalização próprio (opcional)</label>
-      <input id="peerhost" type="text" placeholder="ex.: meu-peerserver.onrender.com" spellcheck="false">
-      <p class="hint">Em branco usa o servidor público do PeerJS. Nada de vídeo, áudio ou mensagem passa por ele: a conversa é direta entre os dois navegadores.</p>
+      <summary>Opções avançadas</summary>
+      <div class="campo">
+        <label class="rotulo-campo" for="peerhost">Servidor de sinalização próprio</label>
+        <input id="peerhost" type="text" placeholder="meu-peerserver.onrender.com" spellcheck="false">
+        <p class="hint">Em branco usa o servidor público do PeerJS. Ele só apresenta um navegador ao outro — vídeo, áudio e mensagens vão diretos entre vocês.</p>
+      </div>
     </details>
   </div>
 </div>
@@ -43,16 +52,17 @@
 <!-- ======================= APP ======================= -->
 <div id="app" class="app hidden">
   <header class="topbar">
-    <div class="brand">💞 <span>Nosso Espaço</span></div>
+    <div class="marca"><span class="marca-nome">web<em>·</em>date</span></div>
     <nav class="tabs">
-      <button class="tab ativo" data-view="sala">🛋️ Sala</button>
-      <button class="tab" data-view="cinema">🍿 Cinema</button>
-      <button class="tab" data-view="musica">🎧 Música</button>
-      <button class="tab" data-view="jogos">🎲 Jogos</button>
+      <button class="tab ativo" data-view="sala">Sala</button>
+      <button class="tab" data-view="transmissao">Transmissão</button>
+      <button class="tab" data-view="cinema">Cinema</button>
+      <button class="tab" data-view="musica">Música</button>
+      <button class="tab" data-view="jogos">Jogos</button>
     </nav>
     <div class="status-conn">
-      <span id="pill" class="pill esperando">conectando…</span>
-      <button id="sair" class="ghost" title="Sair da sala">⏏</button>
+      <span id="pill" class="pill esperando">conectando</span>
+      <button id="sair" class="btn-icone" title="Sair da sala">sair</button>
     </div>
   </header>
 
@@ -62,12 +72,49 @@
       <!-- SALA -->
       <div class="view ativo" id="view-sala">
         <div class="sala-wrap">
-          <canvas id="piso" width="960" height="600"></canvas>
-          <div class="sala-dicas">
-            <span>Setas ou WASD para andar</span>
-            <span>Clique no chão para ir até lá</span>
-            <button id="dancar" class="ghost">💃 Dançar</button>
+          <div class="sala-quadro"><canvas id="piso" width="1280" height="768"></canvas></div>
+          <div class="sala-rodape">
+            <span><span class="atalho">W A S D</span> ou setas para andar</span>
+            <span>clique no chão para ir até lá</span>
+            <button id="dancar" class="btn">Dançar</button>
           </div>
+        </div>
+      </div>
+
+      <!-- TRANSMISSÃO -->
+      <div class="view" id="view-transmissao">
+        <div class="cinema" id="cinema-sala">
+          <div class="cinema-palco">
+            <canvas id="ambilight" width="32" height="18"></canvas>
+            <div class="cortina esquerda"></div>
+            <div class="cortina direita"></div>
+            <div class="tela" id="tela-cinema">
+              <video id="remoto-grande" autoplay playsinline></video>
+              <div id="transmissao-vazia" class="vazio">
+                <strong>A sessão ainda não começou</strong>
+                <span>Quando alguém transmitir a tela ou a câmera, aparece aqui, em tela grande.</span>
+              </div>
+              <span class="marquise" id="marquise"></span>
+            </div>
+          </div>
+          <div class="plateia" aria-hidden="true">
+            <svg viewBox="0 0 400 60" preserveAspectRatio="none">
+              <path d="M0 60 L0 44 Q0 30 14 30 L44 30 Q58 30 58 44 L58 60 Z" />
+              <path d="M96 60 L96 38 Q96 20 118 20 Q140 20 140 38 L140 60 Z" />
+              <circle cx="118" cy="14" r="11" />
+              <path d="M170 60 L170 34 Q170 14 196 14 Q222 14 222 34 L222 60 Z" />
+              <circle cx="196" cy="9" r="12" />
+              <path d="M258 60 L258 38 Q258 20 280 20 Q302 20 302 38 L302 60 Z" />
+              <path d="M342 60 L342 44 Q342 30 356 30 L386 30 Q400 30 400 44 L400 60 Z" />
+            </svg>
+          </div>
+        </div>
+        <div class="controles">
+          <button id="btn-tela-g" class="btn">Transmitir tela</button>
+          <button id="btn-cam-g" class="btn">Câmera</button>
+          <button id="btn-mic-g" class="btn">Microfone</button>
+          <button id="btn-parar-g" class="btn hidden">Parar</button>
+          <button id="btn-cheia" class="btn" style="margin-left:auto">Tela cheia</button>
         </div>
       </div>
 
@@ -76,13 +123,14 @@
         <div class="player-wrap">
           <div id="yt"></div>
           <div id="yt-vazio" class="vazio">
-            <p>🍿 Cole o link de um vídeo do YouTube e dê play — o play, a pausa e o avanço acontecem para os dois ao mesmo tempo.</p>
+            <strong>Nada tocando</strong>
+            <span>Cole o link de um vídeo do YouTube: o play, a pausa e o avanço acontecem para os dois ao mesmo tempo.</span>
           </div>
         </div>
         <div class="controles">
           <input id="yt-url" type="text" placeholder="Link do YouTube" spellcheck="false">
-          <button id="yt-tocar" class="primary">Tocar agora</button>
-          <button id="yt-fila" class="ghost">+ Fila</button>
+          <button id="yt-tocar" class="btn-ac">Tocar</button>
+          <button id="yt-fila" class="btn">Adicionar à fila</button>
           <label class="check"><input id="yt-sync" type="checkbox" checked> sincronizado</label>
         </div>
         <ul id="fila" class="fila"></ul>
@@ -91,16 +139,19 @@
       <!-- MÚSICA -->
       <div class="view" id="view-musica">
         <div class="musica">
-          <div class="disco" id="disco">🎵</div>
-          <div class="musica-info">
-            <p class="muted">Tocando agora</p>
-            <h2 id="faixa">nada ainda</h2>
-            <p class="hint">A música usa o mesmo player do Cinema, sincronizado para os dois. Troque de aba sem medo: continua tocando.</p>
-            <div class="controles">
-              <input id="mus-url" type="text" placeholder="Link do YouTube (música ou playlist de um vídeo)" spellcheck="false">
-              <button id="mus-tocar" class="primary">Tocar</button>
-              <button id="mus-fila" class="ghost">+ Fila</button>
+          <div class="tocando" id="tocando">
+            <div class="capa" id="capa">
+              <div class="ondas"><i></i><i></i><i></i><i></i></div>
             </div>
+            <div class="tocando-info">
+              <h2 id="faixa">Nada tocando</h2>
+              <p id="faixa-sub">o mesmo player do Cinema, sincronizado — continua tocando nas outras abas</p>
+            </div>
+          </div>
+          <div class="controles">
+            <input id="mus-url" type="text" placeholder="Link do YouTube" spellcheck="false">
+            <button id="mus-tocar" class="btn-ac">Tocar</button>
+            <button id="mus-fila" class="btn">Adicionar à fila</button>
           </div>
         </div>
       </div>
@@ -108,16 +159,16 @@
       <!-- JOGOS -->
       <div class="view" id="view-jogos">
         <div class="jogos">
-          <div class="card jogo-velha">
+          <div class="card">
             <h3>Jogo da velha</h3>
             <div id="velha" class="velha"></div>
-            <p id="velha-status" class="status"></p>
-            <button id="velha-novo" class="ghost">Novo jogo</button>
+            <p id="velha-status" class="status" style="margin:0 0 .9rem"></p>
+            <button id="velha-novo" class="btn">Novo jogo</button>
           </div>
-          <div class="card jogo-cartas">
-            <h3>Cartas de casal</h3>
-            <p id="carta" class="carta">Puxe uma carta e respondam os dois.</p>
-            <button id="carta-nova" class="primary">Puxar carta</button>
+          <div class="card">
+            <h3>Perguntas</h3>
+            <p id="carta" class="carta">Puxe uma pergunta e respondam os dois.</p>
+            <button id="carta-nova" class="btn-ac">Puxar pergunta</button>
           </div>
         </div>
       </div>
@@ -129,7 +180,8 @@
       <div class="videos">
         <div class="video-box">
           <video id="remoto" autoplay playsinline></video>
-          <span class="rotulo" id="rotulo-remoto">esperando</span>
+          <div id="video-vazio" class="video-vazio">sem transmissão</div>
+          <span class="rotulo" id="rotulo-remoto">aguardando</span>
         </div>
         <div class="video-box pequeno">
           <video id="local" autoplay playsinline muted></video>
@@ -137,31 +189,32 @@
         </div>
       </div>
       <div class="media-botoes">
-        <button id="btn-tela" class="ghost">🖥️ Tela</button>
-        <button id="btn-cam" class="ghost">📷 Câmera</button>
-        <button id="btn-mic" class="ghost">🎙️ Microfone</button>
-        <button id="btn-parar" class="ghost perigo hidden">⏹ Parar</button>
+        <button id="btn-tela" class="btn">Tela</button>
+        <button id="btn-cam" class="btn">Câmera</button>
+        <button id="btn-mic" class="btn">Microfone</button>
+        <button id="btn-parar" class="btn hidden">Parar de transmitir</button>
       </div>
 
       <div class="chat">
         <div id="mensagens" class="mensagens"></div>
         <div id="digitando" class="digitando"></div>
         <div class="reacoes">
-          <button data-r="❤️">❤️</button>
+          <button data-r="😄">😄</button>
           <button data-r="😂">😂</button>
-          <button data-r="😍">😍</button>
-          <button data-r="🥺">🥺</button>
-          <button data-r="🫂">🫂</button>
-          <button data-r="😴">😴</button>
+          <button data-r="👀">👀</button>
+          <button data-r="🔥">🔥</button>
+          <button data-r="👏">👏</button>
+          <button data-r="🤔">🤔</button>
         </div>
         <form id="form-chat">
-          <input id="texto" type="text" placeholder="escreve aqui…" autocomplete="off" maxlength="500">
-          <button class="primary" type="submit">↵</button>
+          <input id="texto" type="text" placeholder="escreva aqui" autocomplete="off" maxlength="500">
+          <button class="btn-ac" type="submit">Enviar</button>
         </form>
       </div>
 
-      <div class="juntos">
-        <span id="contador">💞</span>
+      <div class="rodape-lateral">
+        <span id="rodape-sala"></span>
+        <span id="contador"></span>
       </div>
     </aside>
   </main>
@@ -170,11 +223,11 @@
 </div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="js/net.js"></script>
-<script src="js/chat.js"></script>
-<script src="js/cinema.js"></script>
-<script src="js/sala.js"></script>
-<script src="js/jogos.js"></script>
-<script src="js/app.js"></script>
+<script src="js/net.js?v=1796160410"></script>
+<script src="js/chat.js?v=1796160410"></script>
+<script src="js/cinema.js?v=1796160410"></script>
+<script src="js/sala.js?v=1796160410"></script>
+<script src="js/jogos.js?v=1796160410"></script>
+<script src="js/app.js?v=1796160410"></script>
 </body>
 </html>

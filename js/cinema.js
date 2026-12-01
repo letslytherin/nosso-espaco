@@ -9,7 +9,7 @@
 
   var player = null, pronto = false, suprimir = false, apiPedida = false;
   var videoAtual = null, pendente = null, fila = [];
-  var elVazio, elFila, elFaixa, elDisco, elSync;
+  var elVazio, elFila, elFaixa, elSub, elTocando, elCapa, elSync;
 
   function idDoLink(url) {
     url = String(url || '').trim();
@@ -52,12 +52,12 @@
     var E = global.YT.PlayerState;
     if (ev.data === E.PLAYING) {
       net.enviar({ t: 'yt', acao: 'play', tempo: player.getCurrentTime(), id: videoAtual });
-      if (elDisco) elDisco.classList.add('girando');
+      if (elTocando) elTocando.classList.add('ativa');
     } else if (ev.data === E.PAUSED) {
       net.enviar({ t: 'yt', acao: 'pause', tempo: player.getCurrentTime() });
-      if (elDisco) elDisco.classList.remove('girando');
+      if (elTocando) elTocando.classList.remove('ativa');
     } else if (ev.data === E.ENDED) {
-      if (elDisco) elDisco.classList.remove('girando');
+      if (elTocando) elTocando.classList.remove('ativa');
       if (net.eu.lado === 'a') proximoDaFila();
     }
   }
@@ -89,7 +89,18 @@
   function atualizarFaixa() {
     if (!elFaixa || !player || !player.getVideoData) return;
     var d = player.getVideoData();
-    elFaixa.textContent = (d && d.title) ? d.title : 'nada ainda';
+    elFaixa.textContent = (d && d.title) ? d.title : 'Nada tocando';
+    if (elSub) {
+      elSub.textContent = (d && d.author) ? d.author
+        : 'o mesmo player do Cinema, sincronizado — continua tocando nas outras abas';
+    }
+    if (elCapa && videoAtual) {
+      elCapa.innerHTML = '';
+      var img = new Image();
+      img.alt = '';
+      img.src = 'https://i.ytimg.com/vi/' + videoAtual + '/mqdefault.jpg';
+      elCapa.appendChild(img);
+    }
     if (elVazio) elVazio.classList.toggle('hidden', !!videoAtual);
   }
 
@@ -97,7 +108,9 @@
     elFila.innerHTML = '';
     fila.forEach(function (item, i) {
       var li = document.createElement('li');
-      li.textContent = '🎬 ' + item.titulo;
+      var nome = document.createElement('span');
+      nome.textContent = item.titulo;
+      li.appendChild(nome);
       var b = document.createElement('button');
       b.textContent = '✕';
       b.title = 'tirar da fila';
@@ -139,16 +152,16 @@
 
     tocarLink: function (urlOuId) {
       var id = idDoLink(urlOuId);
-      if (!id) { NE.chat.sistema('nao reconheci esse link do YouTube'); return null; }
+      if (!id) { NE.chat.sistema('não reconheci esse link do YouTube'); return null; }
       cinema.tocar(id, 0, true);
       net.enviar({ t: 'yt', acao: 'tocar', id: id, tempo: 0 });
-      NE.chat.sistema('🍿 ' + net.eu.nome + ' colocou um video para os dois');
+      NE.chat.sistema(net.eu.nome + ' colocou um vídeo para os dois');
       return id;
     },
 
     adicionarFila: function (urlOuId) {
       var id = idDoLink(urlOuId);
-      if (!id) { NE.chat.sistema('nao reconheci esse link do YouTube'); return; }
+      if (!id) { NE.chat.sistema('não reconheci esse link do YouTube'); return; }
       fila.push({ id: id, titulo: id });
       desenharFila();
       net.enviar({ t: 'fila', fila: fila });
@@ -168,7 +181,9 @@
       elVazio = document.getElementById('yt-vazio');
       elFila = document.getElementById('fila');
       elFaixa = document.getElementById('faixa');
-      elDisco = document.getElementById('disco');
+      elSub = document.getElementById('faixa-sub');
+      elTocando = document.getElementById('tocando');
+      elCapa = document.getElementById('capa');
       elSync = document.getElementById('yt-sync');
 
       function ligar(idBotao, idCampo, acao) {

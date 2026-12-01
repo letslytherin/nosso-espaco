@@ -1,24 +1,25 @@
 /* ============================================================
-   app.js - entrada na sala, abas, botoes de midia e cola tudo
+   app.js - entrada na sala, abas, transmissao e cola geral
    ============================================================ */
 (function (global) {
   'use strict';
   var NE = global.NE = global.NE || {};
   var bus = NE.bus, net = NE.net;
 
-  var CORES = ['#ff6fae', '#9b7bff', '#55d6a0', '#ffd166', '#5ec8ff', '#ff8f5e', '#f06ad6', '#9fe870'];
+  // tons frios: azul, cinza-azulado, aco, ardosia, grafite, gelo
+  var CORES = ['#6ea0d8', '#7ea6c4', '#5f7f9e', '#8891a0', '#4f6a86', '#a9b6c6'];
   var corEscolhida = CORES[0];
   var inicioSessao = Date.now();
 
   function $(id) { return document.getElementById(id); }
-  function guardar(k, v) { try { localStorage.setItem('ne:' + k, v); } catch (e) {} }
-  function lembrar(k) { try { return localStorage.getItem('ne:' + k); } catch (e) { return null; } }
+  function guardar(k, v) { try { localStorage.setItem('wd:' + k, v); } catch (e) {} }
+  function lembrar(k) { try { return localStorage.getItem('wd:' + k); } catch (e) { return null; } }
 
-  var PALAVRAS = ['lua', 'sol', 'mel', 'estrela', 'cafe', 'nuvem', 'chuva', 'gato', 'mar', 'bolo', 'fogo', 'neve'];
+  var PALAVRAS = ['norte', 'lento', 'vidro', 'azul', 'cais', 'neve', 'orion', 'maré', 'eco', 'linho', 'fumo', 'tarde'];
   function sortearCodigo() {
     var a = PALAVRAS[Math.floor(Math.random() * PALAVRAS.length)];
     var b = PALAVRAS[Math.floor(Math.random() * PALAVRAS.length)];
-    return a + '-e-' + b + '-' + (10 + Math.floor(Math.random() * 89));
+    return a + '-' + b + '-' + (10 + Math.floor(Math.random() * 89));
   }
 
   /* ---------------- tela de entrada ---------------- */
@@ -57,10 +58,10 @@
   }
 
   function entrar() {
-    var nome = $('nome').value.trim() || 'alguem';
+    var nome = $('nome').value.trim() || 'alguém';
     var sala = net.limpaCodigo($('sala').value);
     var servidor = $('peerhost').value.trim();
-    if (!sala) { $('gate-status').textContent = 'escolha um codigo de sala'; return; }
+    if (!sala) { $('gate-status').textContent = 'escolha um código de sala'; return; }
 
     guardar('nome', nome); guardar('sala', sala); guardar('cor', corEscolhida); guardar('servidor', servidor);
     if (!lembrar('desde')) guardar('desde', String(Date.now()));
@@ -77,8 +78,8 @@
       })
       .catch(function (e) {
         $('entrar').disabled = false;
-        $('gate-status').textContent = 'nao deu: ' + (e && (e.message || e.type) ? (e.message || e.type) : 'erro') +
-          ' — tente de novo ou troque o codigo da sala.';
+        $('gate-status').textContent = 'não deu certo: ' + (e && (e.message || e.type) ? (e.message || e.type) : 'erro') +
+          '. Tente de novo ou troque o código da sala.';
       });
   }
 
@@ -90,21 +91,21 @@
     NE.jogos.iniciar();
     abas();
     midia();
-    contador();
+    rodape();
 
-    NE.chat.sistema('você entrou como ' + net.eu.nome + ' (sala ' + net.sala + ')');
+    $('rodape-sala').textContent = 'sala ' + net.sala;
+    NE.chat.sistema('você entrou como ' + net.eu.nome);
     NE.chat.sistema('mande o link desta página para a outra pessoa — o código já vai nele');
 
-    bus.on('net:conectado', function () {
-      pill('online', 'conectados');
-      NE.chat.sistema('💞 vocês dois estão na sala');
+    bus.on('net:conectado', function () { pill('online', 'conectados'); });
+    bus.on('net:par', function (p) {
+      pill('online', p.nome);
+      NE.chat.sistema(p.nome + ' entrou na sala');
     });
-    bus.on('net:par', function (p) { pill('online', 'com ' + p.nome); });
     bus.on('net:desconectado', function () {
-      pill('esperando', 'esperando…');
+      pill('esperando', 'aguardando');
       NE.chat.sistema('a outra pessoa saiu — a página tenta reconectar sozinha');
-      document.getElementById('remoto').srcObject = null;
-      document.getElementById('rotulo-remoto').textContent = 'esperando';
+      mostrarRemoto(null);
     });
     bus.on('net:aviso', function (txt) { NE.chat.sistema(txt); });
 
@@ -114,7 +115,7 @@
       location.reload();
     });
 
-    pill('esperando', 'esperando o par…');
+    pill('esperando', 'aguardando');
   }
 
   function pill(classe, texto) {
@@ -123,75 +124,104 @@
     p.textContent = texto;
   }
 
+  function irPara(nome) {
+    document.querySelectorAll('.tab').forEach(function (x) { x.classList.toggle('ativo', x.dataset.view === nome); });
+    document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('ativo', v.id === 'view-' + nome); });
+  }
+
   function abas() {
     document.querySelectorAll('.tab').forEach(function (b) {
-      b.addEventListener('click', function () {
-        document.querySelectorAll('.tab').forEach(function (x) { x.classList.remove('ativo'); });
-        document.querySelectorAll('.view').forEach(function (v) { v.classList.remove('ativo'); });
-        b.classList.add('ativo');
-        $('view-' + b.dataset.view).classList.add('ativo');
-      });
+      b.addEventListener('click', function () { irPara(b.dataset.view); });
     });
   }
 
+  /* ---------------- transmissao ---------------- */
+  function mostrarRemoto(stream) {
+    var grande = $('remoto-grande'), pequeno = $('remoto');
+    grande.srcObject = stream || null;
+    pequeno.srcObject = stream || null;
+    if (stream) { grande.play().catch(function () {}); pequeno.play().catch(function () {}); }
+    $('transmissao-vazia').classList.toggle('hidden', !!stream);
+    $('video-vazio').classList.toggle('hidden', !!stream);
+    $('rotulo-remoto').textContent = stream ? ((net.par && net.par.nome) || 'transmitindo') : 'aguardando';
+    $('marquise').textContent = stream ? 'transmissão de ' + ((net.par && net.par.nome) || 'quem está com você') : '';
+  }
+
+  /* luz ambiente: o proprio video desenhado bem pequeno e borrado atras da tela */
+  function ambilight() {
+    var cv = $('ambilight'), c = cv.getContext('2d'), v = $('remoto-grande');
+    setInterval(function () {
+      if (!v.srcObject || v.readyState < 2 || !$('view-transmissao').classList.contains('ativo')) return;
+      try { c.drawImage(v, 0, 0, cv.width, cv.height); } catch (e) {}
+    }, 220);
+  }
+
   function midia() {
-    var vLocal = $('local'), vRemoto = $('remoto'), rot = $('rotulo-remoto');
-    var btns = { tela: $('btn-tela'), cam: $('btn-cam'), mic: $('btn-mic') };
+    var vLocal = $('local');
+    var grupos = [
+      { tela: $('btn-tela'), cam: $('btn-cam'), mic: $('btn-mic'), parar: $('btn-parar') },
+      { tela: $('btn-tela-g'), cam: $('btn-cam-g'), mic: $('btn-mic-g'), parar: $('btn-parar-g') }
+    ];
 
     function marcar(modo) {
-      Object.keys(btns).forEach(function (k) { btns[k].classList.toggle('ativo', k === modo); });
-      $('btn-parar').classList.toggle('hidden', !modo);
+      grupos.forEach(function (g) {
+        ['tela', 'cam', 'mic'].forEach(function (k) { g[k].classList.toggle('ativo', k === modo); });
+        g.parar.classList.toggle('hidden', !modo);
+      });
     }
 
-    Object.keys(btns).forEach(function (modo) {
-      btns[modo].addEventListener('click', function () {
-        if (net.modoMidia === modo) { net.pararMidia(); return; }
-        net.compartilhar(modo).catch(function (e) {
-          NE.chat.sistema('nao consegui: ' + (e && e.message ? e.message : 'permissao negada'));
+    grupos.forEach(function (g) {
+      ['tela', 'cam', 'mic'].forEach(function (modo) {
+        g[modo].addEventListener('click', function () {
+          if (net.modoMidia === modo) { net.pararMidia(); return; }
+          net.compartilhar(modo).catch(function (e) {
+            NE.chat.sistema('não consegui: ' + (e && e.message ? e.message : 'permissão negada'));
+          });
         });
       });
+      g.parar.addEventListener('click', function () { net.pararMidia(); });
     });
 
-    $('btn-parar').addEventListener('click', function () { net.pararMidia(); });
+    $('btn-cheia').addEventListener('click', function () {
+      var alvo = $('tela-cinema');
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (alvo.requestFullscreen) alvo.requestFullscreen().catch(function () {});
+    });
 
     bus.on('midia:local', function (d) {
       vLocal.srcObject = d.stream || null;
       marcar(d.modo);
-      if (d.modo) NE.chat.sistema('você começou a transmitir ' +
-        (d.modo === 'tela' ? 'a tela' : d.modo === 'cam' ? 'a câmera' : 'o microfone'));
+      if (d.modo) NE.chat.sistema('você está transmitindo ' + nomeModo(d.modo));
     });
 
     bus.on('midia:remota', function (d) {
-      vRemoto.srcObject = d.stream || null;
-      if (d.stream) {
-        vRemoto.play().catch(function () {});
-        rot.textContent = ((net.par && net.par.nome) || 'ele') + ' transmitindo';
-      } else {
-        rot.textContent = 'esperando';
-      }
+      mostrarRemoto(d.stream || null);
+      if (d.stream) irPara('transmissao');
     });
 
     bus.on('msg:midia', function (d) {
       if (d.modo) {
-        NE.chat.sistema(((net.par && net.par.nome) || 'ele') + ' está transmitindo ' +
-          (d.modo === 'tela' ? 'a tela' : d.modo === 'cam' ? 'a câmera' : 'o microfone'));
+        NE.chat.sistema(((net.par && net.par.nome) || 'a outra pessoa') + ' está transmitindo ' + nomeModo(d.modo));
       } else {
-        $('remoto').srcObject = null;
-        rot.textContent = 'esperando';
+        mostrarRemoto(null);
       }
     });
+
+    ambilight();
   }
 
-  function contador() {
+  function nomeModo(m) {
+    return m === 'tela' ? 'a tela' : m === 'cam' ? 'a câmera' : 'o microfone';
+  }
+
+  function rodape() {
     var el = $('contador');
-    var desde = Number(lembrar('desde') || Date.now());
-    setInterval(function () {
-      var dias = Math.floor((Date.now() - desde) / 86400000);
+    function pinta() {
       var min = Math.floor((Date.now() - inicioSessao) / 60000);
-      el.textContent = '💞 ' + (dias > 0 ? dias + (dias === 1 ? ' dia' : ' dias') + ' de cantinho · ' : '') +
-        'juntos aqui há ' + (min < 1 ? 'pouquinho' : min + (min === 1 ? ' minuto' : ' minutos'));
-    }, 10000);
-    el.textContent = '💞 nosso cantinho';
+      el.textContent = min < 1 ? 'conectado agora' : min + ' min nesta sala';
+    }
+    pinta();
+    setInterval(pinta, 20000);
   }
 
   document.addEventListener('DOMContentLoaded', montarGate);
