@@ -151,6 +151,10 @@
         return;
       }
       if (dados.t === 'recebi') { net.chegou = true; }
+      if (dados.t === 'semimagem' && net.streamLocal) {
+        bus.emit('net:aviso', 'a imagem não chegou do outro lado; reenviando…');
+        ligarMidia(true);
+      }
       bus.emit('msg:' + dados.t, dados);
       bus.emit('msg', dados);
     });
@@ -221,10 +225,10 @@
     timerTentativa = setTimeout(function () {
       if (!net.streamLocal || net.chegou) return;
       if (tentativas++ < 3) {
-        bus.emit('net:aviso', 'reenviando a transmissão…');
+        bus.emit('net:aviso', 'a confirmação não voltou; reenviando a transmissão…');
         ligarMidia(true);
       } else {
-        bus.emit('net:aviso', 'a outra pessoa não está recebendo a imagem; tentem recarregar a página os dois');
+        bus.emit('net:aviso', 'a outra pessoa continua sem receber a imagem — peça para ela clicar em "Reconectar" na aba Transmissão');
       }
     }, 7000);
   }
@@ -235,7 +239,6 @@
     ch.answer(net.streamLocal || undefined);
     ch.on('stream', function (remoto) {
       bus.emit('midia:remota', { stream: remoto });
-      net.enviar({ t: 'recebi' });
     });
     ch.on('close', function () { bus.emit('midia:remota', { stream: null }); });
     ch.on('error', function () { bus.emit('net:aviso', 'erro ao receber a transmissão'); });
@@ -252,6 +255,13 @@
       }
     });
   }
+
+  /* quem assiste pede, quando a imagem nao vem; refaz a chamada do zero */
+  net.religarMidia = function () {
+    if (!net.streamLocal) return false;
+    ligarMidia(true);
+    return true;
+  };
 
   net.pararMidia = function (silencioso) {
     if (net.streamLocal) {

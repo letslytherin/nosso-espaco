@@ -194,24 +194,68 @@
       : (ehMinha ? 'sua transmissão — é isto que a outra pessoa vê' : '');
   }
 
-  /* se o video chega sem imagem, e melhor dizer do que deixar no preto */
-  var jaAvisouPreto = false;
-  function conferirImagem() {
+  /* O stream pode chegar sem imagem nenhuma (tela preta): a negociacao do
+     video falhou pelo caminho. Entao so confirmamos o recebimento quando
+     houver imagem de verdade, e pedimos o reenvio enquanto nao houver. */
+  var vigia = null, pedidosDeReenvio = 0, avisouAudio = false;
+
+  function temImagem() {
     var v = $('remoto-grande');
-    setTimeout(function () {
-      if (!streamRemoto || jaAvisouPreto) return;
+    return !!(streamRemoto && v.videoWidth > 0 && !v.paused);
+  }
+
+  function pararVigia() { clearInterval(vigia); vigia = null; }
+
+  function conferirImagem() {
+    pararVigia();
+    pedidosDeReenvio = 0;
+    var v = $('remoto-grande');
+    var desde = Date.now(), confirmado = false;
+
+    vigia = setInterval(function () {
+      if (!streamRemoto) { pararVigia(); return; }
+
       var faixas = streamRemoto.getVideoTracks();
       if (!faixas.length) {
-        jaAvisouPreto = true;
-        NE.chat.sistema('chegou só o áudio — a outra pessoa está transmitindo o microfone');
+        if (!avisouAudio) {
+          avisouAudio = true;
+          NE.chat.sistema('chegou só o áudio — a outra pessoa está transmitindo o microfone');
+        }
+        pararVigia();
         return;
       }
-      if (v.videoWidth === 0 || v.paused) {
-        jaAvisouPreto = true;
-        pedirClique(true);
-        NE.chat.sistema('a imagem não começou sozinha — clique na tela para liberar');
+
+      if (temImagem()) {
+        if (!confirmado) {
+          confirmado = true;
+          net.enviar({ t: 'recebi' });
+          botaoReconectar(false);
+        }
+        pararVigia();
+        return;
       }
-    }, 3500);
+
+      // sem imagem: se o video so esta pausado, basta um clique
+      if (v.paused && v.videoWidth > 0) { pedirClique(true); return; }
+
+      var espera = Date.now() - desde;
+      if (espera > 4000 && pedidosDeReenvio < 3) {
+        pedidosDeReenvio++;
+        net.enviar({ t: 'semimagem' });
+        desde = Date.now();
+        if (pedidosDeReenvio === 1) NE.chat.sistema('a imagem não chegou; pedindo o reenvio…');
+      } else if (espera > 4000) {
+        pararVigia();
+        botaoReconectar(true);
+        pedirClique(true);
+        NE.chat.sistema('a imagem continua sem chegar — clique em "Reconectar" ou recarreguem a página os dois');
+      }
+    }, 1000);
+  }
+
+  function botaoReconectar(ligado) {
+    var b = $('btn-reconectar');
+    if (b) b.classList.toggle('hidden', !ligado);
   }
 
   /* luz ambiente: o proprio video desenhado bem pequeno e borrado atras da tela */
@@ -253,6 +297,13 @@
     if (bt) bt.addEventListener('click', destravarVideos);
     $('tela-cinema').addEventListener('click', function () {
       if (!$('destravar').classList.contains('hidden')) destravarVideos();
+    });
+
+    $('btn-reconectar').addEventListener('click', function () {
+      botaoReconectar(false);
+      if (net.religarMidia()) NE.chat.sistema('reenviando a sua transmissão…');
+      else { net.enviar({ t: 'semimagem' }); NE.chat.sistema('pedindo a transmissão de novo…'); }
+      if (streamRemoto) conferirImagem();
     });
 
     $('btn-cheia').addEventListener('click', function () {
