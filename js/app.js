@@ -356,5 +356,31 @@
     setInterval(pinta, 20000);
   }
 
-  document.addEventListener('DOMContentLoaded', montarGate);
+  /* O GitHub Pages guarda o index.html por alguns minutos, entao da para
+     cair numa versao antiga sem perceber. Aqui conferimos a versao que esta
+     no servidor e recarregamos uma unica vez se for outra. */
+  function conferirVersao() {
+    var meu = (document.querySelector('script[src*="net.js"]') || {}).src || '';
+    var minha = (meu.match(/v=(\d+)/) || [])[1];
+    if (!minha) return;
+    fetch('index.html?x=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (t) {
+        if (!t) return;
+        var nova = (t.match(/net\.js\?v=(\d+)/) || [])[1];
+        if (!nova || nova === minha) return;
+        var marca = 'wd:recarregou:' + nova;
+        try {
+          if (sessionStorage.getItem(marca)) return;
+          sessionStorage.setItem(marca, '1');
+        } catch (e) { return; }
+        location.reload();
+      })
+      .catch(function () {});
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    montarGate();
+    conferirVersao();
+  });
 })(window);
